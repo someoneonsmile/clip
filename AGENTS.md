@@ -58,7 +58,8 @@ Artifact: `{asset}.tar.gz`，内含二进制、`complete/`（bash/zsh/fish/elvis
 - **`main()`**: auto-detect mode — if stdin is a TTY → read clipboard; otherwise → store + tee to stdout
 - **`store()`**: read stdin → strip trailing `\n` → write system clipboard (local) → always write file cache → OSC52 if SSH
 - **`read()`**: try system clipboard (local) → fallback to file cache → stdout
-- **`cache_path()`**: `$XDG_CACHE_HOME/clipboard/data` or `~/.cache/clipboard/data`
+- **`cache_path()`**: `$XDG_RUNTIME_DIR/clipboard/data` (session-scoped, preferred), fallback `$XDG_CACHE_HOME/clipboard/data` or `~/.cache/clipboard/data`
+- **`write_cache()`**: 0700 dir, 0600 file, temp file + rename atomic replace
 - **`is_ssh()`**: checks `SSH_TTY`, `SSH_CLIENT`, `SSH_CONNECTION`
 - **`write_osc52()`**: base64-encode content → `ESC]52;c;<base64>BEL` → write to `/dev/tty` (fallback: stderr)
 

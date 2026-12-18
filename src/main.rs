@@ -10,7 +10,7 @@ use is_terminal::IsTerminal;
 use std::env;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process;
 
 /// daemonize 模式标记参数。正常用户不会传入，仅用于重新 exec 自身时识别后台持有进程。
@@ -72,13 +72,7 @@ fn store() -> Vec<u8> {
 
     if ssh {
         // SSH 环境：跳过系统剪贴板（必然不可用），直接走文件缓存 + OSC52
-        let path = cache_path();
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Err(e) = fs::write(&path, &content) {
-            eprintln!("failed to write cache: {}", e);
-        }
+        write_cache(&cache_path(), &content);
         write_osc52(&content);
     } else {
         // 本地环境：尝试写入系统剪贴板
@@ -91,13 +85,7 @@ fn store() -> Vec<u8> {
         }
 
         // 文件缓存作为可靠回退
-        let path = cache_path();
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Err(e) = fs::write(&path, &content) {
-            eprintln!("failed to write cache: {}", e);
-        }
+        write_cache(&cache_path(), &content);
     }
 
     content
@@ -142,8 +130,15 @@ fn read() {
     }
 }
 
-/// 剪贴板文件缓存路径： ~/.cache/clipboard/data
+/// 剪贴板缓存路径：优先会话级运行时目录 `$XDG_RUNTIME_DIR`（通常是 tmpfs，注销即清空），
+/// 回退 `$XDG_CACHE_HOME/clipboard/data` 或 `~/.cache/clipboard/data`。
 fn cache_path() -> PathBuf {
+    if let Some(dir) = env::var_os("XDG_RUNTIME_DIR") {
+        let dir = PathBuf::from(dir);
+        if dir.is_dir() {
+            return dir.join("clipboard").join("data");
+        }
+    }
     let base = if let Ok(dir) = env::var("XDG_CACHE_HOME") {
         PathBuf::from(dir)
     } else {
@@ -151,6 +146,51 @@ fn cache_path() -> PathBuf {
         PathBuf::from(home).join(".cache")
     };
     base.join("clipboard").join("data")
+}
+
+/// 写入缓存：父目录 0700、文件 0600，先用临时文件写完再 rename 原子替换，
+/// 避免并发写入互相截断，也避免明文剪贴板内容被其他用户读取。
+fn write_cache(path: &Path, content: &[u8]) {
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if let Err(e) = fs::create_dir_all(parent) {
+        eprintln!("failed to create cache dir: {}", e);
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+    }
+
+    let tmp = path.with_extension(format!("{}.tmp", process::id()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let result = (|| -> io::Result<()> {
+        let mut file = options.open(&tmp)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+        file.write_all(content)?;
+        file.flush()?;
+        drop(file);
+        fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+
+    if let Err(e) = result {
+        let _ = fs::remove_file(&tmp);
+        eprintln!("failed to write cache: {}", e);
+    }
 }
 
 /// 检测是否在 SSH 会话中

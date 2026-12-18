@@ -89,7 +89,7 @@ Each subcommand also accepts `--help` for detailed usage.
 
 `clip` detects SSH sessions (`SSH_TTY`, `SSH_CLIENT`, `SSH_CONNECTION`) and routes clipboard operations through:
 
-- **File cache** at `~/.cache/clipboard/data` (or `$XDG_CACHE_HOME/clipboard/data`)
+- **File cache** at `$XDG_RUNTIME_DIR/clipboard/data` (session-scoped; falls back to `$XDG_CACHE_HOME/clipboard/data` or `~/.cache/clipboard/data`)
 - **OSC52** escape sequences — copies content to your local terminal's clipboard when the terminal emulator supports it (iTerm2, Kitty, WezTerm, Alacritty, Windows Terminal, and others)
 
 No configuration needed. Just use `clip` the same way on local and remote machines.
@@ -101,7 +101,7 @@ No configuration needed. Just use `clip` the same way on local and remote machin
 
 ```
 stdin → system clipboard (local)
-     → file cache (~/.cache/clipboard/data)
+     → file cache ($XDG_RUNTIME_DIR/clipboard/data, fallback ~/.cache/clipboard/data)
      → OSC52 escape seq (SSH only, forwarded to terminal)
      → stdout (auto-detect only, like tee)
 ```
@@ -111,7 +111,7 @@ stdin → system clipboard (local)
 ```
 system clipboard (local, preferred)
   ↓ fallback
-file cache (~/.cache/clipboard/data)
+file cache ($XDG_RUNTIME_DIR/clipboard/data; SSH reads this directly)
   ↓
 stdout
 ```
