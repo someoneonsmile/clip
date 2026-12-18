@@ -42,7 +42,6 @@ fn main() {
                 if !content.is_empty() {
                     let mut stdout = io::stdout().lock();
                     let _ = stdout.write_all(&content);
-                    let _ = stdout.write_all(b"\n");
                 }
             }
         }
@@ -50,17 +49,12 @@ fn main() {
 }
 
 /// 存储模式：读取 stdin 全部内容，写入系统剪贴板 + 文件缓存 + OSC52(SSH)
-/// 返回实际存储的内容（已去除末尾换行符），调用方可将其 tee 到 stdout
+/// 返回读到的原始内容，调用方可将其原样 tee 到 stdout
 fn store() -> Vec<u8> {
     let mut content = Vec::new();
     if let Err(e) = io::stdin().read_to_end(&mut content) {
         eprintln!("failed to read stdin: {}", e);
         process::exit(1);
-    }
-
-    // 去掉末尾换行符（echo 等命令默认会追加 \n）
-    if content.last() == Some(&b'\n') {
-        content.pop();
     }
 
     if content.is_empty() {
@@ -115,13 +109,15 @@ fn read() {
 
     // 回退：从文件缓存读取（SSH 下直接走此路径）
     let path = cache_path();
-    match fs::read_to_string(&path) {
-        Ok(text) => {
-            if text.is_empty() {
+    match fs::read(&path) {
+        Ok(bytes) => {
+            if bytes.is_empty() {
                 eprintln!("clipboard is empty");
                 process::exit(1);
             }
-            print!("{}", text);
+            let mut stdout = io::stdout().lock();
+            let _ = stdout.write_all(&bytes);
+            let _ = stdout.flush();
         }
         Err(e) => {
             eprintln!("no clipboard data available ({})", e);
