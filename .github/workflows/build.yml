@@ -70,6 +70,11 @@ jobs:
         if: matrix.target != 'x86_64-unknown-linux-musl'
         run: cargo build --release --target ${{ matrix.target }}
 
+      # cross 容器默认不转发 SHELL_HELP_DIR，build.rs 会跳过生成；在宿主机先生成一次
+      - name: Generate shell completions and man (host)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: cargo build --release
+
       - name: Build (musl via cross)
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: cross build --release --target ${{ matrix.target }}
